@@ -21,8 +21,8 @@ class Broadcaster extends EventEmitter {
     this.timer = null;
     this.isRunning = false;
 
-    // Rolling pre-buffer of recent audio frames (e.g. ~96KB, 4s at 192kbps) for instant playback startup & proxy flush
-    this.preBufferMaxBytes = 96 * 1024;
+    // Rolling pre-buffer of recent audio frames (~48KB, ~2s at 192kbps) for instant MP3 priming near the live edge
+    this.preBufferMaxBytes = 48 * 1024;
     this.preBufferChunks = [];
     this.preBufferTotalBytes = 0;
 
@@ -87,6 +87,41 @@ class Broadcaster extends EventEmitter {
   }
 
   /**
+   * Finds the first valid MPEG-1 Layer 3 frame sync header in a buffer so newly
+   * connected listeners start cleanly on an MP3 frame boundary with zero junk scan.
+   */
+  _sliceFromFirstMp3Frame(buf) {
+    if (!buf || buf.length < 4) return buf;
+    const brMap = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0];
+    const srMap = [44100, 48000, 32000, 0];
+
+    for (let i = 0; i < buf.length - 4; i++) {
+      if (buf[i] === 0xFF && (buf[i + 1] & 0xE0) === 0xE0) {
+        const b1 = buf[i + 1];
+        const b2 = buf[i + 2];
+        const ver = (b1 >> 3) & 0x03;
+        const layer = (b1 >> 1) & 0x03;
+        const brIdx = (b2 >> 4) & 0x0F;
+        const srIdx = (b2 >> 2) & 0x03;
+        const pad = (b2 >> 1) & 0x01;
+
+        if (ver === 3 && layer === 1 && brIdx > 0 && brIdx < 15 && srIdx < 3) {
+          const frameLen = Math.floor((144 * brMap[brIdx] * 1000) / srMap[srIdx]) + pad;
+          // Verify second consecutive sync header when buffer is large enough
+          if (i + frameLen + 2 < buf.length) {
+            if (buf[i + frameLen] === 0xFF && (buf[i + frameLen + 1] & 0xE0) === 0xE0) {
+              return buf.subarray(i);
+            }
+          } else {
+            return buf.subarray(i);
+          }
+        }
+      }
+    }
+    return buf;
+  }
+
+  /**
    * Attaches a new HTTP response listener to the live broadcast
    */
   addListener(req, res) {
@@ -94,6 +129,12 @@ class Broadcaster extends EventEmitter {
     const currentTrack = this.scheduler.currentTrack;
     const bitrate = currentTrack ? currentTrack.bitrateKbps : 192;
     const sampleRate = currentTrack ? (currentTrack.sampleRate || currentTrack.sampleRateHz || 44100) : 44100;
+
+    // Flush chunks immediately without TCP Nagle coalescing latency (crucial over Tailscale Funnel)
+    try {
+      req.socket?.setNoDelay(true);
+      res.socket?.setNoDelay(true);
+    } catch (_) {}
 
     // Send streaming HTTP response headers compatible with just_audio / ExoPlayer / AVPlayer / curl / browser
     res.writeHead(200, {
@@ -117,11 +158,15 @@ class Broadcaster extends EventEmitter {
       'ice-audio-info': `channels=2;samplerate=${sampleRate};bitrate=${bitrate}`
     });
 
-    // 1. Send recent pre-buffer to instantly prime client decoder buffer
+    // 1. Send single frame-aligned priming burst to initialize decoder immediately near live edge
     if (this.preBufferChunks.length > 0) {
       try {
-        for (const chunk of this.preBufferChunks) {
-          res.write(chunk);
+        const merged = this.preBufferChunks.length === 1
+          ? this.preBufferChunks[0]
+          : Buffer.concat(this.preBufferChunks);
+        const aligned = this._sliceFromFirstMp3Frame(merged);
+        if (aligned && aligned.length > 0) {
+          res.write(aligned);
         }
       } catch (err) {
         res.destroy();
@@ -245,9 +290,9 @@ class Broadcaster extends EventEmitter {
 
       try {
         const canWriteMore = res.write(chunk);
-        if (!canWriteMore && res.writableLength > 2 * 1024 * 1024) {
-          // Socket buffer backlog exceeds 2MB (stalled or unconsuming client)
-          console.warn('[Broadcaster] Listener buffer overflow (>2MB), closing stalled socket.');
+        if (!canWriteMore && res.writableLength > 256 * 1024) {
+          // Socket buffer backlog exceeds 256KB (~10s of unconsumed audio)
+          console.warn('[Broadcaster] Listener buffer overflow (>256KB), closing stalled socket.');
           res.destroy();
           this.listeners.delete(res);
         }
