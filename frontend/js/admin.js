@@ -61,6 +61,7 @@
               </button>
               <button class="btn-sm btn-secondary edit-station-btn" data-id="${s.id}">Edit</button>
               <a href="/admin/schedules.html?station=${s.id}" class="btn-sm btn-secondary">Schedules</a>
+              ${Number(s.id) === 6 ? `<a href="/admin/channel6-queue.html" class="btn-sm btn-primary" style="background:#2CE045; color:#0D0E12; font-weight:700; text-decoration:none;">Queue</a>` : ''}
               <button class="btn-sm btn-danger delete-station-btn" data-id="${s.id}">Delete</button>
             </div>
           </td>

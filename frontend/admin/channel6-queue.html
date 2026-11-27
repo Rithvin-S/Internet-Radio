@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Channel 6 Up Next Queue | PulseCast Radio</title>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/songs.css">
+  <link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+  <style>
+    /* Channel 6 Queue Dedicated Styles */
+    :root {
+      --c6-accent: #2CE045;
+      --c6-accent-glow: rgba(44, 224, 69, 0.25);
+      --c6-accent-dark: #22B336;
+      --c6-dark-bg: #0D0E12;
+      --c6-card-bg: #16181D;
+      --c6-border: rgba(255, 255, 255, 0.08);
+      --c6-text: #F1F5F9;
+      --c6-text-muted: #94A3B8;
+    }
+
+    .c6-container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 1.5rem 1rem 5rem 1rem;
+    }
+
+    /* Top Breadcrumb & Station Banner */
+    .c6-banner {
+      background: linear-gradient(135deg, rgba(44, 224, 69, 0.08) 0%, rgba(79, 70, 229, 0.06) 100%);
+      border: 1px solid rgba(44, 224, 69, 0.25);
+      border-radius: var(--radius-md, 14px);
+      padding: 1.25rem 1.5rem;
+      margin-bottom: 1.5rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+
+    .c6-banner-left {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .c6-station-badge {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      background: var(--c6-accent);
+      color: #0D0E12;
+      font-weight: 900;
+      font-size: 1.5rem;
+      box-shadow: 0 4px 14px var(--c6-accent-glow);
+      flex-shrink: 0;
+    }
+
+    .c6-banner-title h1 {
+      font-size: 1.45rem;
+      font-weight: 800;
+      color: var(--text-primary);
+      margin: 0 0 0.2rem 0;
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+
+    .c6-banner-title p {
+      font-size: 0.875rem;
+      color: var(--text-secondary);
+      margin: 0;
+    }
+
+    .c6-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.35rem 0.85rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .c6-status-pill.live {
+      background: rgba(44, 224, 69, 0.15);
+      color: #16A34A;
+      border: 1px solid rgba(44, 224, 69, 0.4);
+    }
+
+    .c6-status-pill.polling {
+      background: rgba(245, 158, 11, 0.15);
+      color: #D97706;
+      border: 1px solid rgba(245, 158, 11, 0.4);
+    }
+
+    .c6-status-pill.offline {
+      background: rgba(239, 68, 68, 0.15);
+      color: #DC2626;
+      border: 1px solid rgba(239, 68, 68, 0.4);
+    }
+
+    .c6-status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      animation: pulse-dot 2s infinite ease-in-out;
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+
+    /* Action Toolbar */
+    .c6-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      margin-bottom: 1.5rem;
+    }
+
+    .c6-toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      flex-wrap: wrap;
+    }
+
+    .btn-c6-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      background: var(--c6-accent);
+      color: #0D0E12;
+      font-weight: 700;
+      font-size: 0.9rem;
+      padding: 0.65rem 1.25rem;
+      border-radius: var(--radius-sm, 8px);
+      border: 1px solid var(--c6-accent);
+      cursor: pointer;
+      box-shadow: 0 2px 10px var(--c6-accent-glow);
+      transition: all var(--transition-fast, 0.15s ease);
+    }
+
+    .btn-c6-primary:hover {
+      background: var(--c6-accent-dark);
+      transform: translateY(-1px);
+    }
+
+    /* Cards Grid */
+    .c6-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    /* Currently Playing Card */
+    .c6-card {
+      background: var(--bg-surface, #FFFFFF);
+      border: 1px solid var(--border-subtle, #E2E8F0);
+      border-radius: var(--radius-md, 14px);
+      box-shadow: var(--shadow-sm, 0 1px 3px rgba(15, 23, 42, 0.05));
+      overflow: hidden;
+    }
+
+    .c6-card-header {
+      padding: 1.15rem 1.5rem;
+      border-bottom: 1px solid var(--border-subtle, #E2E8F0);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .c6-card-header h2 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .c6-on-air-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.2rem 0.65rem;
+      border-radius: 999px;
+      background: rgba(239, 68, 68, 0.12);
+      color: #DC2626;
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    .c6-card-body {
+      padding: 1.5rem;
+    }
+
+    .c6-now-playing-inner {
+      display: flex;
+      align-items: center;
+      gap: 1.5rem;
+      flex-wrap: wrap;
+    }
+
+    .c6-vinyl-artwork {
+      width: 80px;
+      height: 80px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #2D3748 20%, #1A202C 45%, #111827 70%);
+      border: 3px solid rgba(44, 224, 69, 0.3);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      animation: vinyl-spin 12s linear infinite;
+      flex-shrink: 0;
+    }
+
+    .c6-vinyl-artwork.paused {
+      animation-play-state: paused;
+    }
+
+    @keyframes vinyl-spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .c6-vinyl-center {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--c6-accent);
+      border: 3px solid #0D0E12;
+    }
+
+    .c6-track-details {
+      flex: 1;
+      min-width: 250px;
+    }
+
+    .c6-track-badges {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.35rem;
+      flex-wrap: wrap;
+    }
+
+    .c6-source-badge {
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 0.2rem 0.55rem;
+      border-radius: 4px;
+    }
+
+    .c6-source-badge.queue {
+      background: rgba(44, 224, 69, 0.15);
+      color: #15803D;
+      border: 1px solid rgba(44, 224, 69, 0.35);
+    }
+
+    .c6-source-badge.random {
+      background: rgba(6, 182, 212, 0.15);
+      color: #0E7490;
+      border: 1px solid rgba(6, 182, 212, 0.35);
+    }
+
+    .c6-track-title {
+      font-size: 1.35rem;
+      font-weight: 800;
+      color: var(--text-primary);
+      margin: 0 0 0.25rem 0;
+      line-height: 1.25;
+    }
+
+    .c6-track-artist {
+      font-size: 0.95rem;
+      color: var(--text-secondary);
+      margin: 0 0 0.75rem 0;
+    }
+
+    /* Progress bar */
+    .c6-progress-wrapper {
+      margin-top: 0.5rem;
+    }
+
+    .c6-progress-bar-bg {
+      width: 100%;
+      height: 6px;
+      background: var(--border-subtle, #E2E8F0);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .c6-progress-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--c6-accent);
+      border-radius: 999px;
+      transition: width 0.3s ease;
+    }
+
+    .c6-progress-times {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      font-family: var(--font-mono, monospace);
+      margin-top: 0.35rem;
+    }
+
+    /* Queue Table & Items */
+    .c6-queue-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+
+    .c6-queue-table th {
+      text-align: left;
+      padding: 0.75rem 1rem;
+      background: var(--bg-surface-elevated, #F8FAFC);
+      color: var(--text-secondary);
+      font-weight: 600;
+      border-bottom: 1px solid var(--border-subtle, #E2E8F0);
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .c6-queue-table td {
+      padding: 0.9rem 1rem;
+      border-bottom: 1px solid var(--border-subtle, #E2E8F0);
+      vertical-align: middle;
+    }
+
+    .c6-queue-table tbody tr:hover {
+      background: var(--bg-surface-hover, #EEF2FF);
+    }
+
+    .c6-order-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      background: var(--bg-surface-elevated, #F1F5F9);
+      border: 1px solid var(--border-subtle, #CBD5E1);
+      font-weight: 700;
+      font-size: 0.8rem;
+      color: var(--text-primary);
+    }
+
+    .c6-action-buttons {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    .btn-c6-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      border-radius: 6px;
+      border: 1px solid var(--border-subtle, #CBD5E1);
+      background: var(--bg-surface, #FFFFFF);
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-size: 0.85rem;
+      transition: all var(--transition-fast, 0.15s ease);
+    }
+
+    .btn-c6-icon:hover:not(:disabled) {
+      background: var(--bg-hover, #EEF2FF);
+      color: var(--text-primary);
+      border-color: var(--primary, #4F46E5);
+    }
+
+    .btn-c6-icon:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .btn-c6-icon.delete:hover:not(:disabled) {
+      background: rgba(239, 68, 68, 0.1);
+      color: #DC2626;
+      border-color: rgba(239, 68, 68, 0.4);
+    }
+
+    /* Empty state */
+    .c6-empty-state {
+      text-align: center;
+      padding: 3.5rem 1.5rem;
+      color: var(--text-secondary);
+    }
+
+    .c6-empty-state-icon {
+      font-size: 2.75rem;
+      margin-bottom: 0.75rem;
+      opacity: 0.6;
+    }
+
+    .c6-empty-state h3 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 0.4rem;
+    }
+
+    .c6-empty-state p {
+      font-size: 0.875rem;
+      max-width: 480px;
+      margin: 0 auto 1.25rem auto;
+      line-height: 1.45;
+    }
+
+    /* Modal Styling */
+    .c6-modal-body-scroll {
+      max-height: 440px;
+      overflow-y: auto;
+      border: 1px solid var(--border-subtle, #E2E8F0);
+      border-radius: var(--radius-sm, 8px);
+    }
+
+    .c6-modal-search {
+      margin-bottom: 1rem;
+    }
+
+    .c6-track-select-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.65rem 0.85rem;
+      border-bottom: 1px solid var(--border-subtle, #E2E8F0);
+      transition: background var(--transition-fast, 0.15s ease);
+    }
+
+    .c6-track-select-row:last-child {
+      border-bottom: none;
+    }
+
+    .c6-track-select-row:hover {
+      background: var(--bg-surface-hover, #EEF2FF);
+    }
+
+    /* Toast Notification */
+    .c6-toast-container {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 9999;
+    }
+
+    .c6-toast {
+      background: #1E293B;
+      color: #F8FAFC;
+      padding: 0.75rem 1.25rem;
+      border-radius: var(--radius-sm, 8px);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+      font-size: 0.875rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      border-left: 4px solid var(--c6-accent);
+      animation: toast-in 0.25s ease-out;
+    }
+
+    @keyframes toast-in {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-wrapper">
+    <!-- PulseCast Global Header -->
+    <header class="site-header">
+      <div class="header-container">
+        <div class="brand">
+          <img src="/assets/logo.svg" alt="" class="brand-logo" width="44" height="44">
+          <div class="brand-text">
+            <span class="brand-title">PulseCast</span>
+            <span class="brand-subtitle">Channel 6 Queue Admin</span>
+          </div>
+        </div>
+        <nav class="site-nav" id="siteNav">
+          <a href="/index.html" class="nav-link">Live Player</a>
+          <a href="/admin/songs.html" class="nav-link">Library</a>
+          <a href="/stations.html" class="nav-link">Stations</a>
+          <a href="/admin/stations.html" class="nav-link admin-link">Manage Stations</a>
+          <a href="/admin/schedules.html" class="nav-link admin-link">Manage Schedules</a>
+          <a href="/admin/channel6-queue.html" class="nav-link admin-link active">Channel 6 Queue</a>
+          <a href="/admin/songs.html" class="nav-link admin-link">Song Library</a>
+        </nav>
+      </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="main-content">
+      <div class="c6-container">
+        <!-- Station Identity & Status Banner -->
+        <div class="c6-banner">
+          <div class="c6-banner-left">
+            <div class="c6-station-badge">6</div>
+            <div class="c6-banner-title">
+              <h1>
+                Channel 6 &bull; PulseCast Radio
+                <span class="c6-status-pill live" id="connectionStatusPill">
+                  <span class="c6-status-dot"></span>
+                  <span id="connectionStatusText">Live Sync Active</span>
+                </span>
+              </h1>
+              <p>Automated random music playback with high-priority administrator Up Next queue scheduling.</p>
+            </div>
+          </div>
+          <div class="c6-banner-right">
+            <a href="/admin/stations.html" class="btn-sm btn-secondary">&larr; Back to Stations</a>
+          </div>
+        </div>
+
+        <!-- Action Toolbar -->
+        <div class="c6-toolbar">
+          <div class="c6-toolbar-group">
+            <button type="button" class="btn-c6-primary" id="openAddModalBtn">
+              <span>+</span> Add Songs to Queue
+            </button>
+            <button type="button" class="btn-secondary" id="rescanBtn" title="Scan local music library folder for new songs">
+              Rescan Library
+            </button>
+            <button type="button" class="btn-secondary" id="openClearModalBtn" title="Clear pending queue and return to automatic random shuffle">
+              Clear Queue
+            </button>
+          </div>
+          <div class="c6-toolbar-group">
+            <span style="font-size:0.85rem; color:var(--text-secondary);">
+              Library: <strong id="libraryCountText" style="color:var(--text-primary);">-</strong> songs indexed
+            </span>
+          </div>
+        </div>
+
+        <!-- Grid Cards -->
+        <div class="c6-grid">
+          <!-- Card 1: Currently Playing (On-Air) -->
+          <div class="c6-card">
+            <div class="c6-card-header">
+              <h2>
+                <span class="c6-on-air-tag">
+                  <span class="c6-status-dot" style="background:#DC2626;"></span> ON AIR
+                </span>
+                Currently Broadcasting
+              </h2>
+              <div style="font-size:0.8rem; color:var(--text-secondary);">
+                Listeners: <strong id="activeListenersCount" style="color:var(--text-primary);">0</strong>
+              </div>
+            </div>
+            <div class="c6-card-body">
+              <div class="c6-now-playing-inner">
+                <div class="c6-vinyl-artwork" id="vinylArtwork">
+                  <div class="c6-vinyl-center"></div>
+                </div>
+                <div class="c6-track-details">
+                  <div class="c6-track-badges">
+                    <span class="c6-source-badge random" id="trackSourceBadge">Shuffle Fallback</span>
+                    <span style="font-size:0.75rem; color:var(--text-muted);" id="playbackModeLabel">Mode: Automatic Library Shuffle</span>
+                  </div>
+                  <h3 class="c6-track-title" id="nowPlayingTitle">Loading track...</h3>
+                  <div class="c6-track-artist" id="nowPlayingArtist">Please wait</div>
+                  
+                  <!-- Progress Bar -->
+                  <div class="c6-progress-wrapper">
+                    <div class="c6-progress-bar-bg">
+                      <div class="c6-progress-bar-fill" id="progressBarFill"></div>
+                    </div>
+                    <div class="c6-progress-times">
+                      <span id="elapsedTimeText">00:00</span>
+                      <span id="totalDurationText">00:00</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 2: Up Next Queue -->
+          <div class="c6-card">
+            <div class="c6-card-header">
+              <h2>
+                Up Next Queue
+                <span class="badge-status active" id="queueCountBadge" style="font-size:0.75rem;">0 songs</span>
+              </h2>
+              <div style="font-size:0.8rem; color:var(--text-secondary);">
+                Queued songs take priority without interrupting current audio
+              </div>
+            </div>
+
+            <!-- Queue Table -->
+            <div class="admin-table-container" style="border:none; border-radius:0;">
+              <table class="c6-queue-table" id="queueTable" style="display:none;">
+                <thead>
+                  <tr>
+                    <th style="width: 50px;">Order</th>
+                    <th>Track Title & Artist</th>
+                    <th style="width: 140px;">Album</th>
+                    <th style="width: 100px;">Duration</th>
+                    <th style="width: 150px;">Queued At</th>
+                    <th style="width: 140px; text-align: right;">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="queueTableBody">
+                  <!-- Populated dynamically by channel6-queue.js -->
+                </tbody>
+              </table>
+
+              <!-- Empty State -->
+              <div class="c6-empty-state" id="queueEmptyState">
+                <div class="c6-empty-state-icon">&#9835;</div>
+                <h3>Up Next Queue is Empty</h3>
+                <p>Channel 6 is currently playing tracks automatically via random shuffle from the music library. Add songs below to schedule an authoritative playback order.</p>
+                <button type="button" class="btn-c6-primary" id="emptyStateAddBtn">+ Add Songs to Queue</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Modal 1: Add Songs to Queue -->
+    <div class="modal-backdrop" id="addSongsModal" role="dialog" style="display: none;">
+      <div class="modal-window" style="max-width: 680px;">
+        <div class="modal-header">
+          <h2>Add Songs to Channel 6 Queue</h2>
+          <button id="closeAddModalBtn" class="modal-close-btn">&times;</button>
+        </div>
+        <div class="modal-body">
+          <p style="font-size:0.875rem; color:var(--text-secondary); margin-bottom:1rem;">
+            Select tracks from the local Channel 6 music folder. Selected songs will be queued sequentially and play immediately after the current song completes.
+          </p>
+          
+          <div class="c6-modal-search">
+            <input type="text" id="trackSearchInput" class="form-input" placeholder="Search by title, artist, or album..." autocomplete="off">
+          </div>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem; font-size:0.8rem; color:var(--text-secondary);">
+            <div>
+              <span id="modalTrackCountText">0 tracks available</span> &bull; 
+              <span id="modalSelectedCountText">0 selected</span>
+            </div>
+            <div style="display:flex; gap:0.5rem;">
+              <button type="button" class="btn-sm btn-secondary" id="selectAllModalBtn">Select All</button>
+              <button type="button" class="btn-sm btn-secondary" id="deselectAllModalBtn">Deselect All</button>
+            </div>
+          </div>
+
+          <!-- Scrollable Track List -->
+          <div class="c6-modal-body-scroll" id="modalTrackListContainer">
+            <div style="padding:2rem; text-align:center; color:var(--text-muted);" id="modalLoadingNotice">
+              Loading library tracks...
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer" style="display:flex; justify-content:space-between; align-items:center;">
+          <button type="button" class="btn-secondary" id="cancelAddModalBtn">Cancel</button>
+          <button type="button" class="btn-c6-primary" id="confirmAddTracksBtn" disabled>
+            Add Selected to Queue (<span id="btnSelectedCount">0</span>)
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal 2: Clear Entire Queue Confirmation -->
+    <div class="modal-backdrop" id="clearQueueModal" role="dialog" style="display: none;">
+      <div class="modal-window" style="max-width: 480px;">
+        <div class="modal-header">
+          <h2>Clear Up Next Queue?</h2>
+          <button id="closeClearModalBtn" class="modal-close-btn">&times;</button>
+        </div>
+        <div class="modal-body">
+          <p style="font-size:0.95rem; color:var(--text-primary); margin-bottom:0.75rem;">
+            Are you sure you want to clear all queued songs from Channel 6?
+          </p>
+          <p style="font-size:0.85rem; color:var(--text-secondary); margin:0;">
+            The currently broadcasting song will finish playing. Once finished, Channel 6 will automatically resume random shuffle from the music library.
+          </p>
+        </div>
+        <div class="modal-footer" style="display:flex; justify-content:flex-end; gap:0.75rem;">
+          <button type="button" class="btn-secondary" id="cancelClearModalBtn">Cancel</button>
+          <button type="button" class="btn-danger" id="confirmClearQueueBtn">Clear Entire Queue</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div class="c6-toast-container" id="toastContainer"></div>
+
+    <!-- Global Footer -->
+    <footer class="site-footer">
+      <div class="footer-container">
+        <p>&copy; 2026 PulseCast Full-Stack Internet Radio &bull; Channel 6 Queue Admin</p>
+      </div>
+    </footer>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/channel6-queue.js"></script>
+</body>
+</html>

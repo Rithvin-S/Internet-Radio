@@ -36,6 +36,16 @@ const {
   updateScheduleTracks,
   removeScheduleTrack
 } = require('../controllers/songController');
+const {
+  getQueue: channel6GetQueue,
+  getTracks: channel6GetTracks,
+  enqueueTracks: channel6EnqueueTracks,
+  reorderQueue: channel6ReorderQueue,
+  removeQueueItem: channel6RemoveQueueItem,
+  clearQueue: channel6ClearQueue,
+  rescanLibrary: channel6RescanLibrary,
+  streamQueueEvents: channel6StreamQueueEvents
+} = require('../controllers/channel6Controller');
 
 // All Admin routes require authentication AND admin role (FR-13, T-07)
 router.use(authenticateUser, requireAdmin);
@@ -89,5 +99,17 @@ router.delete('/schedules/:id/tracks/:trackId', removeScheduleTrack);
 router.post('/stations/:id/tracks', adminAddTrack);
 router.patch('/tracks/:id/status', adminUpdateTrackStatus);
 router.delete('/tracks/:id', adminDeleteTrack);
+
+// ----------------------------------------------------------------------------
+// 6. Channel 6 Automated Up Next Queue Management (Proxied to Streamer)
+// ----------------------------------------------------------------------------
+router.get('/channel6/queue', channel6GetQueue);
+router.get('/channel6/tracks', channel6GetTracks);
+router.post('/channel6/queue', channel6EnqueueTracks);
+router.put('/channel6/queue/reorder', channel6ReorderQueue);
+router.delete('/channel6/queue/:itemId', channel6RemoveQueueItem);
+router.delete('/channel6/queue', channel6ClearQueue);
+router.post('/channel6/rescan', channel6RescanLibrary);
+router.get('/channel6/queue/events', channel6StreamQueueEvents);
 
 module.exports = router;

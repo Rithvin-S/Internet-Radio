@@ -24,6 +24,8 @@ final channel6ScheduleProvider = AsyncNotifierProvider<
 /// Manages live Channel 6 queue state, drag-and-drop / up-down reordering,
 /// and periodic timeline sync strictly for authenticated administrators.
 class Channel6ScheduleNotifier extends AsyncNotifier<Channel6ScheduleState> {
+  StreamSubscription<Channel6ScheduleState>? _liveEventsSub;
+  Timer? _liveReconnectTimer;
   Timer? _refreshTimer;
   bool _disposed = false;
   bool _isMutating = false;
@@ -33,7 +35,11 @@ class Channel6ScheduleNotifier extends AsyncNotifier<Channel6ScheduleState> {
     _disposed = false;
     ref.onDispose(() {
       _disposed = true;
+      _liveEventsSub?.cancel();
+      _liveReconnectTimer?.cancel();
       _refreshTimer?.cancel();
+      _liveEventsSub = null;
+      _liveReconnectTimer = null;
       _refreshTimer = null;
     });
 
@@ -42,9 +48,49 @@ class Channel6ScheduleNotifier extends AsyncNotifier<Channel6ScheduleState> {
       throw StateError('Administrator privileges required.');
     }
 
+    _startLiveEventsSync();
     _startAutoRefresh();
     final repo = ref.read(channel6ScheduleRepositoryProvider);
     return repo.getSchedule(streamUrl: _resolveChannel6StreamUrl());
+  }
+
+  void _startLiveEventsSync() {
+    _liveEventsSub?.cancel();
+    _liveReconnectTimer?.cancel();
+    if (_disposed) return;
+
+    final repo = ref.read(channel6ScheduleRepositoryProvider);
+    try {
+      _liveEventsSub = repo
+          .streamSchedule(streamUrl: _resolveChannel6StreamUrl())
+          .listen(
+        (latest) {
+          if (!_disposed && !_isMutating) {
+            state = AsyncData(latest);
+          }
+        },
+        onError: (_) {
+          _scheduleLiveEventsReconnect();
+        },
+        onDone: () {
+          _scheduleLiveEventsReconnect();
+        },
+        cancelOnError: true,
+      );
+    } catch (_) {
+      _scheduleLiveEventsReconnect();
+    }
+  }
+
+  void _scheduleLiveEventsReconnect() {
+    _liveEventsSub?.cancel();
+    _liveReconnectTimer?.cancel();
+    if (_disposed) return;
+    _liveReconnectTimer = Timer(const Duration(seconds: 4), () {
+      if (!_disposed) {
+        _startLiveEventsSync();
+      }
+    });
   }
 
   String _resolveChannel6StreamUrl() {

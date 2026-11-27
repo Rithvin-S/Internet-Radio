@@ -24,6 +24,7 @@ class Scheduler extends EventEmitter {
     this.shufflePool = [];
     this.lastPlayedId = null;
     this._recentlyDequeuedItemIds = []; // Tracks recently popped head IDs to tolerate reorder races
+    this._isAdvancing = false;          // Mutex guard preventing race conditions / duplicate completion consumptions
 
     this.queueFilePath = options.queueFilePath ||
       process.env.QUEUE_STATE_FILE ||
@@ -53,6 +54,7 @@ class Scheduler extends EventEmitter {
     }
 
     this._refillShufflePool();
+    const prevQueueLength = this.queue.length;
     const picked = this._pickNextWithSource();
     this.currentTrack = picked.track;
     this.currentTrackSource = picked.source;
@@ -67,6 +69,11 @@ class Scheduler extends EventEmitter {
       console.log(`[Scheduler] Next up [${this.nextTrackSource}]: "${this.nextTrack.title}" by ${this.nextTrack.artist} (${this.nextTrack.durationFormatted})`);
     }
 
+    // Broadcast queue update if an admin track was consumed on startup
+    if (this.queue.length !== prevQueueLength || picked.source === 'admin_schedule') {
+      this.emit('queueChange', this.getAdminQueueState());
+    }
+
     this.emit('trackChange', {
       currentTrack: this.currentTrack,
       currentTrackSource: this.currentTrackSource,
@@ -78,42 +85,58 @@ class Scheduler extends EventEmitter {
   }
 
   /**
-   * Advances the playback timeline cleanly to the next scheduled or fallback song
+   * Advances the playback timeline cleanly to the next scheduled or fallback song.
+   * Guarded against race conditions and duplicate completion triggers.
    */
   advance() {
-    if (this.currentTrack) {
-      this.history.unshift({
-        ...this.currentTrack,
-        source: this.currentTrackSource,
-        playedAt: this.startTime
+    if (this._isAdvancing) {
+      return this.currentTrack;
+    }
+    this._isAdvancing = true;
+
+    try {
+      if (this.currentTrack) {
+        this.history.unshift({
+          ...this.currentTrack,
+          source: this.currentTrackSource,
+          playedAt: this.startTime
+        });
+        if (this.history.length > 20) this.history.pop();
+      }
+
+      const prevQueueLength = this.queue.length;
+      const picked = this._pickNextWithSource();
+      this.currentTrack = picked.track;
+      this.currentTrackSource = picked.source;
+      this.startTime = Date.now();
+      this.lastPlayedId = this.currentTrack ? this.currentTrack.id : null;
+      this._refreshNextTrack();
+
+      if (this.currentTrack) {
+        console.log(`[Scheduler] Advanced [${this.currentTrackSource}]: "${this.currentTrack.title}" by ${this.currentTrack.artist} (${this.currentTrack.durationFormatted})`);
+      }
+      if (this.nextTrack) {
+        console.log(`[Scheduler] Next up [${this.nextTrackSource}]: "${this.nextTrack.title}" by ${this.nextTrack.artist} (${this.nextTrack.durationFormatted})`);
+      }
+
+      // Immediately broadcast updated queue state when a queued song is consumed
+      if (this.queue.length !== prevQueueLength || picked.source === 'admin_schedule') {
+        this.emit('queueChange', this.getAdminQueueState());
+      }
+
+      this.emit('trackChange', {
+        currentTrack: this.currentTrack,
+        currentTrackSource: this.currentTrackSource,
+        startTime: this.startTime,
+        nextTrack: this.nextTrack,
+        nextTrackSource: this.nextTrackSource,
+        playbackMode: this.getPlaybackMode()
       });
-      if (this.history.length > 20) this.history.pop();
+
+      return this.currentTrack;
+    } finally {
+      this._isAdvancing = false;
     }
-
-    const picked = this._pickNextWithSource();
-    this.currentTrack = picked.track;
-    this.currentTrackSource = picked.source;
-    this.startTime = Date.now();
-    this.lastPlayedId = this.currentTrack ? this.currentTrack.id : null;
-    this._refreshNextTrack();
-
-    if (this.currentTrack) {
-      console.log(`[Scheduler] Advanced [${this.currentTrackSource}]: "${this.currentTrack.title}" by ${this.currentTrack.artist} (${this.currentTrack.durationFormatted})`);
-    }
-    if (this.nextTrack) {
-      console.log(`[Scheduler] Next up [${this.nextTrackSource}]: "${this.nextTrack.title}" by ${this.nextTrack.artist} (${this.nextTrack.durationFormatted})`);
-    }
-
-    this.emit('trackChange', {
-      currentTrack: this.currentTrack,
-      currentTrackSource: this.currentTrackSource,
-      startTime: this.startTime,
-      nextTrack: this.nextTrack,
-      nextTrackSource: this.nextTrackSource,
-      playbackMode: this.getPlaybackMode()
-    });
-
-    return this.currentTrack;
   }
 
   /**
@@ -121,6 +144,7 @@ class Scheduler extends EventEmitter {
    */
   _isTrackAvailable(track) {
     if (!track) return false;
+    if (typeof track.durationSeconds === 'number' && track.durationSeconds <= 0.5) return false;
     if (typeof track.filePath === 'string' && track.filePath.length > 0) {
       return fs.existsSync(track.filePath);
     }

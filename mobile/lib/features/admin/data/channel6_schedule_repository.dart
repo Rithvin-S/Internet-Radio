@@ -7,6 +7,7 @@ import '../domain/models/channel6_schedule_state.dart';
 
 abstract class IChannel6ScheduleRepository {
   Future<Channel6ScheduleState> getSchedule({String? streamUrl});
+  Stream<Channel6ScheduleState> streamSchedule({String? streamUrl});
   Future<Channel6ScheduleState> enqueueTrack(
     String trackId, {
     String? streamUrl,
@@ -213,5 +214,62 @@ class Channel6ScheduleRepository implements IChannel6ScheduleRepository {
       '/api/admin/channel6/rescan',
       streamUrl: streamUrl,
     );
+  }
+
+  @override
+  Stream<Channel6ScheduleState> streamSchedule({String? streamUrl}) async* {
+    final baseUrl = AppConfig.channel6BaseUrlFor(streamUrl);
+    final url = '$baseUrl/api/admin/channel6/queue/events';
+    final token = await _storageService.getToken();
+    if (token == null || token.isEmpty) {
+      throw const ApiException(
+        message: 'Administrator session not found. Please sign in again.',
+        statusCode: 401,
+      );
+    }
+
+    final response = await _dio.get<ResponseBody>(
+      url,
+      options: Options(
+        responseType: ResponseType.stream,
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Accept': 'text/event-stream',
+          'Cache-Control': 'no-cache',
+        },
+      ),
+    );
+
+    final stream = response.data?.stream;
+    if (stream == null) return;
+
+    String buffer = '';
+    await for (final chunk in stream.transform(utf8.decoder)) {
+      buffer += chunk;
+      while (buffer.contains('\n\n')) {
+        final eventIndex = buffer.indexOf('\n\n');
+        final rawEvent = buffer.substring(0, eventIndex);
+        buffer = buffer.substring(eventIndex + 2);
+
+        for (final line in rawEvent.split('\n')) {
+          final trimmed = line.trim();
+          if (trimmed.startsWith('data:')) {
+            final jsonStr = trimmed.substring(5).trim();
+            if (jsonStr.isNotEmpty) {
+              try {
+                final decoded = jsonDecode(jsonStr);
+                if (decoded is Map<String, dynamic>) {
+                  yield Channel6ScheduleState.fromJson(decoded);
+                } else if (decoded is Map) {
+                  yield Channel6ScheduleState.fromJson(
+                    Map<String, dynamic>.from(decoded),
+                  );
+                }
+              } catch (_) {}
+            }
+          }
+        }
+      }
+    }
   }
 }

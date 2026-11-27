@@ -42,7 +42,8 @@ const auth = {
     const isLibrary = path === '/admin/songs.html' || path.endsWith('/admin/songs.html') || path === '/library' || path === '/library.html';
     const isStations = path === '/stations.html' || path.startsWith('/station.html');
     const isFavourites = path === '/favourites.html';
-    const isAdminPanel = (path.startsWith('/admin/') && !isLibrary) || path === '/admin';
+    const isQueue = path.includes('channel6-queue');
+    const isAdminPanel = ((path.startsWith('/admin/') || path === '/admin') && !isLibrary && !isQueue);
 
     if (user) {
       const isAdmin = user.role === 'admin';
@@ -52,6 +53,7 @@ const auth = {
         <a href="/stations.html" class="nav-link ${isStations ? 'active' : ''}">Stations</a>
         <a href="/favourites.html" class="nav-link ${isFavourites ? 'active' : ''}">★ Favourites</a>
         ${isAdmin ? `<a href="/admin/stations.html" class="nav-link admin-link ${isAdminPanel ? 'active' : ''}">⚙ Admin Panel</a>` : ''}
+        ${isAdmin ? `<a href="/admin/channel6-queue.html" class="nav-link admin-link ${isQueue ? 'active' : ''}">Channel 6 Queue</a>` : ''}
         <div class="user-badge">
           <span>${escapeHtml(user.name)}</span>
           <span class="badge-status active" style="font-size:0.65rem;">${user.role.toUpperCase()}</span>

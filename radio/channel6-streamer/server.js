@@ -76,12 +76,17 @@ function readJsonBody(req, maxBytes = 64 * 1024) {
   });
 }
 
-function extractBearerToken(req) {
+function extractBearerToken(req, url) {
   const authHeader = req.headers.authorization;
-  if (!authHeader || typeof authHeader !== 'string') return null;
-  if (!authHeader.startsWith('Bearer ')) return null;
-  const token = authHeader.slice(7).trim();
-  return token.length > 0 ? token : null;
+  if (authHeader && typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.slice(7).trim();
+    if (token.length > 0) return token;
+  }
+  if (url && url.searchParams && url.searchParams.has('token')) {
+    const paramToken = url.searchParams.get('token').trim();
+    if (paramToken.length > 0) return paramToken;
+  }
+  return null;
 }
 
 function base64UrlToBuffer(str) {
@@ -196,8 +201,8 @@ function verifyTokenViaAuthApi(token) {
   });
 }
 
-async function authorizeAdmin(req) {
-  const token = extractBearerToken(req);
+async function authorizeAdmin(req, url) {
+  const token = extractBearerToken(req, url);
   if (!token) {
     return { ok: false, status: 401, message: 'Authentication required. Please sign in as an administrator.' };
   }
@@ -259,8 +264,8 @@ async function authorizeAdmin(req) {
   return { ok: true, user: remoteResult.user };
 }
 
-async function requireAdmin(req, res) {
-  const auth = await authorizeAdmin(req);
+async function requireAdmin(req, res, url) {
+  const auth = await authorizeAdmin(req, url);
   if (!auth.ok) {
     sendJson(res, auth.status, {
       success: false,
@@ -269,6 +274,48 @@ async function requireAdmin(req, res) {
     return null;
   }
   return auth.user;
+}
+
+// Connected admin SSE client response streams for instantaneous multi-client synchronization
+const sseClients = new Set();
+
+function broadcastQueueState(state) {
+  if (sseClients.size === 0) return;
+  const payload = `data: ${JSON.stringify(state || scheduler.getAdminQueueState())}\n\n`;
+  for (const client of sseClients) {
+    if (client.writableEnded || client.destroyed) {
+      sseClients.delete(client);
+      continue;
+    }
+    try {
+      client.write(payload);
+    } catch (_) {
+      sseClients.delete(client);
+    }
+  }
+}
+
+// Instant real-time broadcast when queue changes or playback engine consumes next track
+scheduler.on('queueChange', (state) => broadcastQueueState(state));
+scheduler.on('trackChange', () => broadcastQueueState());
+
+// 15-second heartbeat comment to keep proxies and tunnels alive
+const sseHeartbeatInterval = setInterval(() => {
+  if (sseClients.size === 0) return;
+  for (const client of sseClients) {
+    if (client.writableEnded || client.destroyed) {
+      sseClients.delete(client);
+      continue;
+    }
+    try {
+      client.write(': keepalive\n\n');
+    } catch (_) {
+      sseClients.delete(client);
+    }
+  }
+}, 15000);
+if (sseHeartbeatInterval.unref) {
+  sseHeartbeatInterval.unref();
 }
 
 // Create HTTP server
@@ -352,11 +399,41 @@ const server = http.createServer(async (req, res) => {
   }
 
   // 5. Protected Admin Up Next Queue Management Endpoints
+  // 5x. Real-Time Server-Sent Events (SSE) Stream for Live Queue Synchronization across all connected admin clients
+  if ((pathname === '/api/admin/channel6/queue/events' ||
+       pathname === '/api/admin/channel6/events') && req.method === 'GET') {
+    const admin = await requireAdmin(req, res, url);
+    if (!admin) return;
+
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache, no-transform',
+      'Connection': 'keep-alive',
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, Accept',
+      'X-Accel-Buffering': 'no'
+    });
+
+    // Send immediate authoritative snapshot upon connection
+    res.write(`data: ${JSON.stringify(scheduler.getAdminQueueState())}\n\n`);
+
+    sseClients.add(res);
+
+    const cleanup = () => {
+      sseClients.delete(res);
+    };
+
+    req.on('close', cleanup);
+    res.on('close', cleanup);
+    res.on('error', cleanup);
+    return;
+  }
+
   // 5a. Fetch full queue state (currently playing, next up, waiting queue, local library, active mode)
   if ((pathname === '/api/admin/channel6/queue' ||
        pathname === '/api/admin/channel6/schedule' ||
        pathname === '/api/admin/queue') && req.method === 'GET') {
-    const admin = await requireAdmin(req, res);
+    const admin = await requireAdmin(req, res, url);
     if (!admin) return;
     sendJson(res, 200, scheduler.getAdminQueueState());
     return;
@@ -364,7 +441,7 @@ const server = http.createServer(async (req, res) => {
 
   // 5b. Fetch indexed local music library tracks
   if (pathname === '/api/admin/channel6/tracks' && req.method === 'GET') {
-    const admin = await requireAdmin(req, res);
+    const admin = await requireAdmin(req, res, url);
     if (!admin) return;
     const tracks = library.getAllTracks().map(t => ({
       id: t.id,
@@ -382,7 +459,7 @@ const server = http.createServer(async (req, res) => {
 
   // 5c. Add song(s) to admin playback queue (never interrupts current playing song)
   if ((pathname === '/api/admin/channel6/queue' || pathname === '/api/admin/queue') && req.method === 'POST') {
-    const admin = await requireAdmin(req, res);
+    const admin = await requireAdmin(req, res, url);
     if (!admin) return;
 
     try {
@@ -412,7 +489,7 @@ const server = http.createServer(async (req, res) => {
   // 5d. Reorder pending queue items (drag-and-drop or move-up / move-down)
   if ((pathname === '/api/admin/channel6/queue/reorder' || pathname === '/api/admin/queue/reorder') &&
       (req.method === 'PUT' || req.method === 'POST' || req.method === 'PATCH')) {
-    const admin = await requireAdmin(req, res);
+    const admin = await requireAdmin(req, res, url);
     if (!admin) return;
 
     try {
@@ -437,7 +514,7 @@ const server = http.createServer(async (req, res) => {
 
   // 5e. Clear entire pending admin queue (switches back to Automatic Fallback after current song finishes)
   if ((pathname === '/api/admin/channel6/queue' || pathname === '/api/admin/queue') && req.method === 'DELETE') {
-    const admin = await requireAdmin(req, res);
+    const admin = await requireAdmin(req, res, url);
     if (!admin) return;
 
     const result = scheduler.clearQueue();
@@ -451,7 +528,7 @@ const server = http.createServer(async (req, res) => {
   // 5f. Remove individual song from pending queue by itemId
   const deleteItemMatch = pathname.match(/^\/api\/admin\/(?:channel6\/)?queue\/([^/]+)$/);
   if (deleteItemMatch && req.method === 'DELETE') {
-    const admin = await requireAdmin(req, res);
+    const admin = await requireAdmin(req, res, url);
     if (!admin) return;
 
     const itemId = decodeURIComponent(deleteItemMatch[1]);
@@ -467,7 +544,7 @@ const server = http.createServer(async (req, res) => {
 
   // 5g. Admin-protected Rescan Library Action
   if ((pathname === '/api/admin/channel6/rescan' || pathname === '/api/rescan') && req.method === 'POST') {
-    const admin = await requireAdmin(req, res);
+    const admin = await requireAdmin(req, res, url);
     if (!admin) return;
 
     const tracks = await library.scan();
@@ -481,7 +558,7 @@ const server = http.createServer(async (req, res) => {
 
   // 5h. Admin-protected Skip Track Action (kept POST-only and admin-authorized)
   if ((pathname === '/api/admin/channel6/skip' || pathname === '/api/skip') && req.method === 'POST') {
-    const admin = await requireAdmin(req, res);
+    const admin = await requireAdmin(req, res, url);
     if (!admin) return;
 
     const next = scheduler.skip();
@@ -521,6 +598,12 @@ async function bootstrap() {
 // Graceful termination
 function shutdown(signal) {
   console.log(`\n[PulseCast Server] Received ${signal}, shutting down gracefully...`);
+  for (const client of sseClients) {
+    try {
+      client.end();
+    } catch (_) {}
+  }
+  sseClients.clear();
   broadcaster.stop();
   library.stopWatching();
   server.close(() => {
